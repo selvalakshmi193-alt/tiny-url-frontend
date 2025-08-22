@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Tiny URL App</title>
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 30px; background: #f8f9fa; }
+    h1 { text-align: center; color: #333; }
+    .container {
+  max-width: 800px;
+  margin: auto;
+  background: white;
+  padding: 20px;
+  border-radius: 10px;
+  box-shadow: 0px 2px 6px rgba(0,0,0,0.2);
+  overflow-x: auto;   /* ✅ Allow scroll if content is too wide */
+}
+    input[type="text"] { width: 70%; padding: 8px; margin: 5px 0; }
+    button { padding: 8px 15px; margin: 5px; cursor: pointer; border: none; background: #007BFF; color: white; border-radius: 5px; }
+    button:hover { background: #0056b3; }
+    .copy-btn { background: #28a745; }
+    .delete-btn { background: #dc3545; }
+    table {
+  width: 100%;
+  margin-top: 20px;
+  border-collapse: collapse;
+  table-layout: fixed;   /* ✅ Prevent overflow */
+  word-wrap: break-word; /* ✅ Wrap long text */
+}
+
+th, td {
+  border: 1px solid #ddd;
+  padding: 8px;
+  text-align: center;
+  word-break: break-word; /* ✅ Break long words/URLs */
+}
+td:nth-child(2) {  /* Original URL column */
+  max-width: 250px; 
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;   /* ✅ Show ... for very long URLs */
+}
+    th { background: #007BFF; color: white; }
+    #searchBox { margin-top: 15px; padding: 8px; width: 50%; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Tiny URL Generator</h1>
+
+    <!-- Form -->
+    <form id="urlForm">
+      <input type="text" id="originalUrl" placeholder="Enter your long URL" required>
+      <label><input type="checkbox" id="isPrivate"> Private</label>
+      <button type="submit">Shorten</button>
+    </form>
+
+    <!-- Search -->
+    <input type="text" id="searchBox" placeholder="Search short URL...">
+
+    <!-- Table -->
+    <table>
+      <thead>
+        <tr><th>Short URL</th><th>Original URL</th><th>Clicks</th><th>Actions</th></tr>
+      </thead>
+      <tbody id="urlTableBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const API_GET = "https://tiny-url-demo.azurewebsites.net/api/public"; // List public URLs
+    const API_POST = "https://tiny-url-demo.azurewebsites.net/api/add"; // Create short URL
+
+    // Load all public URLs
+    function loadUrls() {
+      $.get(API_GET, function(data) {
+        console.log("GET Response:", data);
+        const urls = Array.isArray(data) ? data : [];
+        renderTable(urls);
+      }).fail(function(err) {
+        console.error("Error fetching URLs", err);
+      });
+    }
+
+    // Render table
+    function renderTable(urls) {
+      const search = $("#searchBox").val().toLowerCase();
+      $("#urlTableBody").empty();
+      urls
+        .filter(u => u.shortURL.toLowerCase().includes(search) || u.originalURL.toLowerCase().includes(search))
+        .forEach(u => {
+          $("#urlTableBody").append(`
+            <tr>
+              <td><a href="${u.shortURL}" target="_blank">${u.shortURL}</a></td>
+              <td>${u.originalURL}</td>
+              <td>${u.totalClicks}</td>
+              <td>
+                <button class="copy-btn" onclick="copyUrl('${u.shortURL}')">Copy</button>
+                <button class="delete-btn" onclick="deleteUrl('${u.code}')">Delete</button>
+              </td>
+            </tr>
+          `);
+        });
+    }
+
+    // Submit form - create new short URL
+    $("#urlForm").submit(function(e) {
+      e.preventDefault();
+      $.ajax({
+        url: API_POST,
+        type: "POST",
+        contentType: "application/json",
+        data: JSON.stringify({
+          originalURL: $("#originalUrl").val(),   // ✅ correct casing
+          isPrivate: $("#isPrivate").is(":checked")
+        }),
+        success: function(response) {
+          // ✅ handle both shortUrl and shortURL
+          alert("Short URL created: " + (response.shortURL || response.shortUrl));
+          $("#originalUrl").val("");
+          $("#isPrivate").prop("checked", false);
+          loadUrls(); // refresh list
+        },
+        error: function(err) {
+          console.error("POST Error:", err);
+          alert("Error: " + (err.responseText || "Could not create short URL"));
+        }
+      });
+    });
+
+    // Delete URL
+    function deleteUrl(code) {
+      if (!confirm("Delete this URL?")) return;
+      $.ajax({
+        url: `https://tiny-url-demo.azurewebsites.net/api/delete/${code}`,
+        type: "DELETE",
+        success: function() { loadUrls(); },
+        error: function(err) {
+          console.error("DELETE Error:", err);
+          alert("Error deleting URL");
+        }
+      });
+    }
+
+    // Copy URL
+    function copyUrl(shortUrl) {
+      navigator.clipboard.writeText(shortUrl).then(() => alert("Copied: " + shortUrl));
+    }
+
+    // Search
+    $("#searchBox").on("input", loadUrls);
+
+    // Initial load
+    $(document).ready(loadUrls);
+  </script>
+</body>
+</html>
